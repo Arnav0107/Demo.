@@ -1,235 +1,196 @@
+import { useState, useRef } from 'react';
+import { ThemeProvider } from 'next-themes';
+import { Hero } from './components/Hero';
+import { ComparisonInputCard, ComparisonData, BudgetData } from './components/ComparisonInputCard';
+import { ResultsSection } from './components/ResultsSection';
+import { RecommendationCard } from './components/RecommendationCard';
+import { DarkModeToggle } from './components/DarkModeToggle';
+import { Footer } from './components/Footer';
+import { LoadingSpinner } from './components/LoadingSpinner';
+import { Toaster } from './components/ui/sonner';
+import { apiService } from './services/api';
+import { toast } from 'sonner';
 
+export default function App() {
+  const [comparisonResults, setComparisonResults] = useState<any>(null);
+  const [recommendedVehicle, setRecommendedVehicle] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [lastComparisonInput, setLastComparisonInput] = useState<{
+    city: string;
+    avgKmPerDay: number;
+    years: number;
+  } | null>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
-// import { useState } from "react";
-// import InputForm from "./components/InputForm";
-// import ResultCard from "./components/ResultCard";
-// import "./chartSetup";
-
-// function App() {
-//   const [result, setResult] = useState(null); // For Compare
-//   const [recommendation, setRecommendation] = useState(null); // For Best Vehicle
-
-//   return (
-//     <div className="min-h-screen bg-gray-100 p-10">
-//       <h1 className="text-4xl font-bold text-center mb-10">
-//         EV vs Petrol Comparison
-//       </h1>
-
-//       {/* Form to get input */}
-//       <InputForm setResult={setResult} setRecommendation={setRecommendation} />
-
-//       {/* Result section */}
-//       {result && (
-//         <div className="mt-10">
-//           <h2 className="text-2xl font-semibold mb-4 text-center">Comparison Result</h2>
-//           <ResultCard data={result} />
-//         </div>
-//       )}
-
-//       {/* Recommendation section */}
-//       {recommendation && (
-//         <div className="mt-10 p-6 bg-green-100 rounded-lg shadow-md max-w-md mx-auto">
-//           <h2 className="text-2xl font-bold mb-4 text-center">
-//             Recommended Vehicle
-//           </h2>
-//           <p className="mb-2">
-//             <strong>Name:</strong> {recommendation.recommended.name}
-//           </p>
-//           <p className="mb-2">
-//             <strong>Type:</strong> {recommendation.recommended.type.toUpperCase()}
-//           </p>
-//           <p className="mb-2">
-//             <strong>Total CO₂:</strong> {recommendation.recommended.totalCarbon.toFixed(2)} kg
-//           </p>
-//           <p className="mt-2 text-gray-700">
-//             <strong>Why we chose this car:</strong> It has the lowest total carbon emissions
-//             based on your city, daily usage, and years of ownership compared to other vehicles.
-//           </p>
-//         </div>
-//       )}
-//     </div>
-//   );
-// }
-
-// export default App;
-
-
-// import { useState } from "react";
-// import InputForm from "./components/InputForm";
-// import ResultCard from "./components/ResultCard";
-// import "./chartSetup";
-
-// function App() {
-//   const [result, setResult] = useState(null);
-//   const [recommendation, setRecommendation] = useState(null);
-
-//   return (
-//     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-gray-900 to-black text-white px-6 py-12">
+  const handleCompare = async (data: ComparisonData) => {
+    setIsLoading(true);
+    
+    try {
+      // Convert kmPerYear to avgKmPerDay for backend
+      const avgKmPerDay = data.kmPerYear / 365;
       
-//       {/* Header */}
-//       <div className="text-center mb-14">
-//         <h1 className="text-5xl font-extrabold bg-gradient-to-r from-green-400 to-blue-500 bg-clip-text text-transparent">
-//           EV vs Petrol Dashboard
-//         </h1>
-//         <p className="text-gray-400 mt-4 text-lg">
-//           Compare total cost & carbon emissions based on your usage
-//         </p>
-//       </div>
+      // Store the input for later use in recommendations
+      setLastComparisonInput({
+        city: data.city,
+        avgKmPerDay,
+        years: data.yearsOfUsage,
+      });
+      
+      const response = await apiService.calculateComparison({
+        city: data.city,
+        avgKmPerDay,
+        years: data.yearsOfUsage,
+      });
+      
+      // Transform backend response to match frontend expectations
+      const transformedData = transformBackendData(response, data.yearsOfUsage);
+      setComparisonResults(transformedData);
+      
+      toast.success('Comparison calculated successfully!');
+      
+      // Scroll to results
+      setTimeout(() => {
+        resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    } catch (error: any) {
+      console.error('Error calculating comparison:', error);
+      toast.error(error.response?.data?.message || 'Failed to calculate comparison. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-//       {/* Form Section */}
-//       <div className="max-w-4xl mx-auto bg-white/5 backdrop-blur-lg p-8 rounded-3xl shadow-2xl border border-white/10">
-//         <InputForm 
-//           setResult={setResult} 
-//           setRecommendation={setRecommendation} 
-//         />
-//       </div>
-
-//       {/* Comparison Result */}
-//       {result && (
-//         <div className="mt-16 max-w-6xl mx-auto">
-//           <h2 className="text-3xl font-bold mb-8 text-center text-green-400">
-//             📊 Comparison Result
-//           </h2>
-
-//           <div className="bg-white/5 backdrop-blur-lg p-8 rounded-3xl shadow-xl border border-white/10">
-//             <ResultCard data={result} />
-//           </div>
-//         </div>
-//       )}
-
-//       {/* Recommendation Section */}
-//       {recommendation && (
-//         <div className="mt-16 max-w-xl mx-auto">
-//           <div className="bg-gradient-to-r from-green-500 to-emerald-600 p-[2px] rounded-3xl shadow-2xl">
-//             <div className="bg-black rounded-3xl p-8">
-//               <h2 className="text-3xl font-bold mb-6 text-center text-green-400">
-//                 🚗 Recommended Vehicle
-//               </h2>
-
-//               <div className="space-y-3 text-lg">
-//                 <p>
-//                   <span className="text-gray-400">Name:</span>{" "}
-//                   <span className="font-semibold">
-//                     {recommendation.recommended.name}
-//                   </span>
-//                 </p>
-
-//                 <p>
-//                   <span className="text-gray-400">Type:</span>{" "}
-//                   <span className="font-semibold uppercase">
-//                     {recommendation.recommended.type}
-//                   </span>
-//                 </p>
-
-//                 <p>
-//                   <span className="text-gray-400">Total CO₂:</span>{" "}
-//                   <span className="font-semibold text-green-400">
-//                     {recommendation.recommended.totalCarbon.toFixed(2)} kg
-//                   </span>
-//                 </p>
-//               </div>
-
-//               <div className="mt-6 text-gray-400 border-t border-gray-700 pt-4">
-//                 This vehicle produces the lowest total carbon emissions 
-//                 based on your selected city, daily travel, and ownership period.
-//               </div>
-//             </div>
-//           </div>
-//         </div>
-//       )}
-//     </div>
-//   );
-// }
-
-// export default App;
-
-
-import { useState } from "react";
-import InputForm from "./components/InputForm";
-import ResultCard from "./components/ResultCard";
-import "./chartSetup";
-
-function App() {
-  const [result, setResult] = useState(null);
-  const [recommendation, setRecommendation] = useState(null);
+  const handleRecommend = async (data: BudgetData) => {
+    // We need city, kmPerYear and years for recommendation - show error if comparison not done first
+    if (!lastComparisonInput) {
+      toast.error('Please complete the comparison first to get recommendations');
+      return;
+    }
+    
+    setIsLoading(true);
+    
+    try {
+      const response = await apiService.getRecommendation({
+        dailyKm: lastComparisonInput.avgKmPerDay,
+        years: lastComparisonInput.years,
+        city: lastComparisonInput.city,
+        minPrice: data.minBudget,
+        maxPrice: data.maxBudget,
+      });
+      
+      // Transform backend response to match frontend expectations
+      const transformedVehicle = {
+        name: response.recommended.name,
+        price: response.recommended.price,
+        emission: Math.round(response.recommended.totalCarbon),
+        runningCost: Math.round((response.recommended.totalCarbon * 0.5)), // Estimate based on carbon
+        imageUrl: 'https://images.unsplash.com/photo-1762788145271-7542ad382330?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxlbGVjdHJpYyUyMHZlaGljbGUlMjBjYXIlMjBtb2Rlcm58ZW58MXx8fHwxNzcxOTM0NDA0fDA&ixlib=rb-4.1.0&q=80&w=1080',
+        reason: `The ${response.recommended.name} offers the best balance of affordability and sustainability in your budget range. With a total carbon footprint of ${Math.round(response.recommended.totalCarbon).toLocaleString()} kg CO₂ over ${lastComparisonInput.years} years, it's the most environmentally friendly option available in your price range of ₹${data.minBudget.toLocaleString()} - ₹${data.maxBudget.toLocaleString()}.`
+      };
+      
+      setRecommendedVehicle(transformedVehicle);
+      
+      toast.success('Recommendation generated successfully!');
+      
+      // Scroll to recommendation
+      setTimeout(() => {
+        const element = document.getElementById('recommendation');
+        element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 100);
+    } catch (error: any) {
+      console.error('Error getting recommendation:', error);
+      toast.error(error.response?.data?.error || 'Failed to get recommendation. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
-    <div className="relative min-h-screen bg-gradient-to-br from-[#f9fbf8] via-[#eef6f0] to-[#e6f4ea] flex items-center justify-center px-6 py-16 overflow-hidden">
-
-      {/* 🌿 Animated Green Background Blobs */}
-      <div className="absolute w-96 h-96  left-10"></div>
-      <div className="absolute w-96 h-96 bg-emerald-400 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000 bottom-10 right-10"></div>
-
-      {/* 🌿 Main Glass Container */}
-      <div className="relative z-10 w-full max-w-5xl bg-white/60 backdrop-blur-2xl border border-white/40 shadow-2xl rounded-3xl p-12 space-y-16 transition-all duration-500">
-
-        {/* Header */}
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl md:text-5xl font-extrabold text-green-700 tracking-tight">
-            EV vs Petrol Comparison
-          </h1>
-          <p className="text-gray-600 text-lg max-w-2xl mx-auto">
-            Compare total cost and carbon emissions to make smarter,
-            greener vehicle decisions 🌱
-          </p>
-        </div>
-
-        {/* Form Section */}
-        <div className="flex justify-center">
-          <div className="w-full max-w-2xl">
-            <InputForm
-              setResult={setResult}
-              setRecommendation={setRecommendation}
-            />
-          </div>
-        </div>
-
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
+      <div className="min-h-screen font-['Inter'] bg-gradient-to-b from-[#0f172a] via-[#1e293b] to-[#0f172a]">
+        {isLoading && <LoadingSpinner />}
+        
+        <Toaster position="top-right" richColors />
+        
+        <DarkModeToggle />
+        
+        {/* Hero Section */}
+        <Hero />
+        
+        {/* Comparison Input Card */}
+        <ComparisonInputCard 
+          onCompare={handleCompare}
+          onRecommend={handleRecommend}
+        />
+        
         {/* Results Section */}
-        {result && (
-          <div className="space-y-8 animate-fadeIn">
-            <h2 className="text-2xl font-bold text-green-700 text-center">
-              📊 Comparison Result
-            </h2>
-
-            <div className="bg-white/70 backdrop-blur-md p-8 rounded-2xl shadow-lg border border-white/40">
-              <ResultCard data={result} />
+        {comparisonResults && (
+          <div ref={resultsRef}>
+            <ResultsSection data={comparisonResults} />
+          </div>
+        )}
+        
+        {/* Recommendation Card */}
+        {recommendedVehicle && (
+          <div id="recommendation" className="py-8">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <RecommendationCard vehicle={recommendedVehicle} />
             </div>
           </div>
         )}
-
-        {/* Recommendation Section */}
-        {recommendation && (
-          <div className="space-y-6 text-center animate-fadeIn">
-            <h2 className="text-2xl font-bold text-green-700">
-              🚗 Recommended Vehicle
-            </h2>
-
-            <div className="bg-gradient-to-r from-green-100 to-emerald-100 border border-green-200 rounded-2xl p-6 shadow-md max-w-xl mx-auto space-y-3">
-              <p className="text-gray-700">
-                <strong>Name:</strong>{" "}
-                {recommendation.recommended.name}
-              </p>
-              <p className="text-gray-700">
-                <strong>Type:</strong>{" "}
-                {recommendation.recommended.type.toUpperCase()}
-              </p>
-              <p className="text-green-600 font-semibold text-lg">
-                Total CO₂:{" "}
-                {recommendation.recommended.totalCarbon.toFixed(2)} kg
-              </p>
-
-              <p className="text-gray-600 pt-4 border-t">
-                This vehicle has the lowest total carbon emissions
-                based on your selected city, travel pattern,
-                and ownership duration.
-              </p>
-            </div>
-          </div>
-        )}
-
+        
+        {/* Footer */}
+        <Footer />
       </div>
-    </div>
+    </ThemeProvider>
   );
 }
 
-export default App;
+// Helper function to transform backend data to frontend expectations
+function transformBackendData(response: any, yearsOfUsage: number) {
+  const { petrolCost, evCost, petrolCO2, evCO2, yearWiseData } = response;
+  
+  // Initial costs (hardcoded in backend)
+  const evInitialCost = 1100000; // ₹11 lakh
+  const petrolInitialCost = 700000; // ₹7 lakh
+  
+  // Manufacturing emissions (hardcoded in backend)
+  const evManufacturingEmission = 10000; // kg CO₂
+  const petrolManufacturingEmission = 6000; // kg CO₂
+  
+  // Calculate annual costs and emissions from yearWiseData
+  // If we have at least 2 years, calculate from difference
+  let evAnnualCost = 0;
+  let petrolAnnualCost = 0;
+  let evAnnualEmission = 0;
+  let petrolAnnualEmission = 0;
+  
+  if (yearWiseData && yearWiseData.length > 0) {
+    // Get first year data
+    const firstYear = yearWiseData[0];
+    
+    // Annual cost is the difference from initial
+    evAnnualCost = firstYear.evCost - evInitialCost;
+    petrolAnnualCost = firstYear.petrolCost - petrolInitialCost;
+    
+    // Annual emission is the difference from manufacturing
+    evAnnualEmission = firstYear.evCO2 - evManufacturingEmission;
+    petrolAnnualEmission = firstYear.petrolCO2 - petrolManufacturingEmission;
+  }
+  
+  return {
+    evCost: Math.round(evCost),
+    petrolCost: Math.round(petrolCost),
+    evEmission: Math.round(evCO2),
+    petrolEmission: Math.round(petrolCO2),
+    yearsOfUsage,
+    evInitialCost,
+    petrolInitialCost,
+    evAnnualCost: Math.round(evAnnualCost),
+    petrolAnnualCost: Math.round(petrolAnnualCost),
+    evManufacturingEmission,
+    petrolManufacturingEmission,
+    evAnnualEmission: Math.round(evAnnualEmission),
+    petrolAnnualEmission: Math.round(petrolAnnualEmission),
+  };
+}
